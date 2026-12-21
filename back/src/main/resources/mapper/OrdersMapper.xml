@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.repairsystem.dao.OrdersMapper">
+
+    <sql id="orderSource">
+        SELECT o.*, a.admin_name, r.class_name AS room_name, b.building_name
+        FROM
+        <choose>
+            <when test="history">repair_history</when>
+            <otherwise>repair_active</otherwise>
+        </choose>
+         o JOIN class r ON r.class_id = o.room_id
+         JOIN building b ON b.building_id = o.building_id
+         LEFT JOIN administrator a ON a.admin_id = o.admin_id
+    </sql>
+
+    <sql id="visibleOrder">
+        <if test="owner != null">
+            AND (o.admin_id = #{owner}<if test="!history"> OR (o.status = 'OPEN' AND o.admin_id IS NULL)</if>)
+        </if>
+    </sql>
+
+    <select id="list" resultType="com.repairsystem.dao.OrdersMapper$OrderInfo">
+        <include refid="orderSource"/>
+        <where>
+            <include refid="visibleOrder"/>
+            <if test="keyword != null">AND o.problem LIKE CONCAT('%', #{keyword}, '%')</if>
+        </where>
+        ORDER BY <if test="history">o.complete_time DESC,</if> o.order_id DESC
+    </select>
+
+    <select id="detail" resultType="com.repairsystem.dao.OrdersMapper$OrderInfo">
+        <include refid="orderSource"/>
+        WHERE o.order_id = #{id} <include refid="visibleOrder"/>
+    </select>
+
+    <select id="progress" resultType="com.repairsystem.dao.OrdersMapper$OrderInfo">
+        <include refid="orderSource"/>
+        WHERE o.order_id = #{id} AND EXISTS (
+            SELECT 1 FROM <choose><when test="history">complete_order</when><otherwise>orders</otherwise></choose> tracked
+            WHERE tracked.order_id = o.order_id AND tracked.tracking_token_hash = #{hash}
+        )
+    </select>
+
+    <select id="lock" resultType="com.repairsystem.entity.Orders">
+        SELECT * FROM repair_active WHERE order_id = #{id}
+        AND (admin_id = #{owner}<if test="includeOpen"> OR (status = 'OPEN' AND admin_id IS NULL)</if>)
+        FOR UPDATE
+    </select>
+
+    <select id="lockHistory" resultType="com.repairsystem.entity.Orders">
+        SELECT * FROM repair_history WHERE order_id = #{id}
+        AND admin_id = #{owner}
+        FOR UPDATE
+    </select>
+
+    <select id="pending" resultType="int">
+        SELECT COUNT(*) FROM orders WHERE class_id = #{roomId} AND computer_number = #{number}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="order.orderId">
+        INSERT INTO orders (class_id, building_id, computer_number, problem, user_phone,
+                            user_email, images_path, status, submit_time, tracking_token_hash)
+        VALUES (#{order.roomId}, #{order.buildingId}, #{order.computerNumber}, #{order.problem},
+                #{order.userPhone}, #{order.userEmail}, #{order.attachmentId},
+                0, UTC_TIMESTAMP(), #{hash})
+    </insert>
+
+    <update id="accept">
+        UPDATE orders o JOIN administrator a ON a.admin_id = #{adminId}
+        SET o.status = 1, o.admin_id = a.admin_id, o.user_name = a.admin_name
+        WHERE o.order_id = #{id} AND o.status = 0 AND o.admin_id IS NULL
+    </update>
+
+    <insert id="archive">
+        INSERT INTO complete_order (order_id, class_id, building_id, computer_number, problem, remark,
+                admin_id, complete_time, image_path, user_name, legacy_reporter_name, user_phone, user_email, submit_time, tracking_token_hash)
+        SELECT order_id, class_id, building_id, computer_number, problem, COALESCE(#{remark}, ''),
+                admin_id, UTC_TIMESTAMP(), images_path, user_name, legacy_reporter_name, user_phone, user_email, submit_time, tracking_token_hash
+        FROM orders WHERE order_id = #{id}
+    </insert>
+
+    <delete id="deleteActive">
+        DELETE FROM orders WHERE order_id = #{id}
+    </delete>
+
+    <delete id="deleteHistory">
+        DELETE FROM complete_order WHERE order_id = #{id}
+    </delete>
+
+    <update id="editActive">
+        UPDATE orders SET problem = #{problem} WHERE order_id = #{id}
+    </update>
+
+</mapper>

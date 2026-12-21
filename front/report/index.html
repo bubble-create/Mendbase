@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fafaf9">
+  <title>Mendbase · 设备报修</title>
+  <script type="module" src="../src/modules/report/report.js"></script>
+</head>
+<body>
+  <div id="app">
+    <p class="startup">正在加载报修页面…</p>
+  </div>
+  <template id="report-template">
+    <van-config-provider :theme-vars="theme">
+      <header class="masthead" :inert="showReceipt ? '' : null">
+        <div class="masthead-inner">
+          <span v-html="brand"></span>
+          <button v-if="view !== 'home'" class="home-link" type="button" @click="go('home')">
+            <van-icon name="arrow-left" aria-hidden="true"></van-icon>返回首页
+          </button>
+        </div>
+      </header>
+      <main class="layout" :class="{ 'home-layout': view === 'home' }" :inert="showReceipt ? '' : null">
+        <div class="intro">
+          <h1 id="page-title" tabindex="-1">{{ title }}</h1>
+          <p>{{ subtitle }}</p>
+          <div v-if="view === 'report'" class="equipment">
+            <span class="equipment-label">报修设备</span>
+            <strong>{{ locationLabel }}</strong>
+            <span v-if="form.computerNumber" class="equipment-number">{{ String(form.computerNumber).padStart(3, '0') }} 号机</span>
+          </div>
+        </div>
+
+        <nav v-if="view === 'home'" class="home-services" aria-label="首页快捷入口">
+          <button type="button" class="scan-entry" @click="go('scan')">
+            <van-icon name="scan" aria-hidden="true"></van-icon><span>扫码报修</span>
+          </button>
+          <button type="button" @click="go('report')">
+            <span class="home-service-icon"><van-icon name="description" aria-hidden="true"></van-icon></span>
+            <span>我要报修</span>
+          </button>
+          <button type="button" @click="go('progress')">
+            <span class="home-service-icon"><van-icon name="clock-o" aria-hidden="true"></van-icon></span>
+            <span>查询进度</span>
+          </button>
+        </nav>
+
+        <section v-else-if="view === 'scan'" class="form-stack">
+          <div class="scan-frame" v-show="cameraActive">
+            <video ref="scanVideo" muted playsinline aria-label="扫码取景"></video>
+          </div>
+          <van-button v-if="!cameraActive" block type="primary" :loading="cameraStarting" @click="startScanner">打开相机</van-button>
+          <van-button block :loading="scanPhotoLoading" @click="scanFile?.click()">从相册识码</van-button>
+          <input ref="scanFile" hidden type="file" accept="image/png,image/jpeg" @change="scanFromPhoto">
+          <p v-if="scanError" class="field-error form-error" role="alert">{{ scanError }}</p>
+          <button class="text-button" type="button" @click="go('report')">手动填写设备位置</button>
+        </section>
+
+        <van-form v-else-if="view === 'report'" class="form-stack" scroll-to-error scroll-to-error-position="center"
+          @submit="submitReport" @failed="reportError = '报修未提交。请按字段下方的提示补全或修改信息。'" @input="reportError = ''">
+          <section class="sheet" aria-labelledby="device-title" :inert="submitting ? '' : null">
+            <h2 id="device-title">设备位置</h2>
+            <p v-if="scanNote" class="field-note">{{ scanNote }}</p>
+            <p v-if="directoryLoading" class="field-note" role="status">正在加载设备位置…</p>
+            <p v-if="directoryError" class="field-note field-error" role="alert">{{ directoryError }}
+              <button class="text-button" type="button" @click="loadDirectory">重试</button>
+            </p>
+            <van-field :model-value="String(form.buildingId)" name="buildingId" label="楼栋" :rules="[required('请选择楼栋')]">
+              <template v-slot:input>
+                <select v-model="form.buildingId" aria-label="楼栋" :disabled="directoryLoading" @change="changeBuilding">
+                  <option value="" disabled>请选择楼栋</option>
+                  <option v-for="building in buildings" :key="building.id" :value="building.id">{{ building.name }}</option>
+                </select>
+              </template>
+            </van-field>
+            <van-field :model-value="String(form.roomId)" name="roomId" label="机房" :rules="[required('请选择机房')]">
+              <template v-slot:input>
+                <select v-model="form.roomId" aria-label="机房" :disabled="!form.buildingId || directoryLoading" @change="changeRoom">
+                  <option value="" disabled>{{ form.buildingId ? '请选择机房' : '请先选择楼栋' }}</option>
+                  <option v-for="room in rooms" :key="room.id" :value="room.id">{{ room.name }}</option>
+                </select>
+              </template>
+            </van-field>
+            <van-field v-model.trim="form.computerNumber" name="computerNumber" label="电脑编号" type="digit" maxlength="4"
+              :placeholder="selectedRoom ? '1–' + selectedRoom.total : '填写设备标签上的编号'" :rules="numberRules"></van-field>
+          </section>
+          <section class="sheet" aria-labelledby="fault-title" :inert="submitting ? '' : null">
+            <h2 id="fault-title">故障情况</h2>
+            <van-field v-model.trim="form.problem" name="problem" aria-label="故障描述" type="textarea" rows="3" maxlength="2000"
+              show-word-limit placeholder="例如，开机后显示器提示无信号" :rules="[required('请描述故障现象')]"></van-field>
+            <van-field name="attachment" label="故障照片">
+              <template v-slot:input>
+                <div>
+                  <van-uploader v-model="photos" :max-count="1" :max-size="5242880"
+                    accept="image/png,image/jpeg" :before-read="checkPhoto" @oversize="photoError = '照片大小不能超过 5 MB。'"
+                    @delete="photoError = ''"></van-uploader>
+                  <p v-if="photos.length && !photoError" class="field-note" role="status">照片已添加，将随报修单一起提交。</p>
+                  <p v-else class="field-note">选填，支持 JPG、PNG，最多 1 张，5 MB 以内。</p>
+                  <p v-if="photoError" class="field-error" role="alert">{{ photoError }}</p>
+                </div>
+              </template>
+            </van-field>
+          </section>
+          <section class="sheet" aria-labelledby="contact-title" :inert="submitting ? '' : null">
+            <h2 id="contact-title">联系方式</h2>
+            <p class="field-note">维修人员可通过手机号与你联系，处理通知会发到邮箱。</p>
+            <van-field v-model.trim="form.userPhone" name="userPhone" label="手机号" type="tel" autocomplete="tel" maxlength="11"
+              placeholder="填写手机号" :rules="phoneRules"></van-field>
+            <van-field v-model.trim="form.userEmail" name="userEmail" label="邮箱" inputmode="email" autocomplete="email" maxlength="100"
+              placeholder="填写邮箱" :rules="emailRules"></van-field>
+          </section>
+          <p v-if="reportError" ref="reportFeedback" class="field-error form-error" role="alert" tabindex="-1">{{ reportError }}</p>
+          <div class="form-actions single-action">
+            <van-button block type="primary" native-type="submit" :loading="submitting" :disabled="directoryLoading">提交报修</van-button>
+          </div>
+        </van-form>
+
+        <div v-else-if="view === 'progress'" class="form-stack">
+          <van-form class="sheet" @submit="lookup" @input="clearLookup" @failed="lookupError = '未查询。请检查工单号和查询码的格式。'">
+            <h2>工单凭证</h2>
+            <van-field v-model.trim="tracking.id" name="orderId" label="工单号" inputmode="numeric" placeholder="例如 104 或 #104" maxlength="17"
+              :rules="[required('请填写工单号'), { pattern: /^#?[1-9]\d*$/, message: '请填写有效的工单号' }]"></van-field>
+            <van-field v-model.trim="tracking.token" name="trackingToken" label="查询码" placeholder="填写提交报修时收到的查询码" maxlength="43"
+              :rules="[required('请填写查询码'), { pattern: /^[A-Za-z0-9_-]{43}$/, message: '请填写完整的查询码' }]"></van-field>
+            <p v-if="lookupError" ref="lookupFeedback" class="field-error form-error" role="alert" tabindex="-1">{{ lookupError }}</p>
+            <div class="form-actions single-action">
+              <van-button block type="primary" native-type="submit" :loading="lookingUp">查询进度</van-button>
+            </div>
+          </van-form>
+          <section v-if="result" ref="lookupFeedback" class="sheet receipt" tabindex="-1" aria-label="查询结果">
+            <div class="receipt-head"><strong>工单 #{{ result.orderId }}</strong><span class="status" :data-status="result.statusLabel">{{ result.statusLabel }}</span></div>
+            <ol class="timeline" aria-label="维修阶段">
+              <li v-for="(stage, index) in stages" :key="stage" :class="{ reached: index <= stages.indexOf(result.statusLabel) }"
+                :aria-current="stage === result.statusLabel ? 'step' : null">{{ stage }}</li>
+            </ol>
+            <dl class="details">
+              <dt>设备位置</dt><dd>{{ result.buildingName }} / {{ result.roomName }} / {{ result.computerNumber }} 号机</dd>
+              <dt>故障描述</dt><dd class="progress-description">{{ result.problem }}</dd>
+              <dt>手机号</dt><dd>{{ result.userPhone }}</dd>
+              <dt>邮箱</dt><dd>{{ result.userEmail }}</dd>
+              <dt>报修时间</dt><dd>{{ formatTime(result.submitTime) }}</dd>
+              <template v-if="result.hasPhoto">
+                <dt>故障照片</dt>
+                <dd><img v-if="progressPhoto" class="progress-photo" :src="progressPhoto" alt="提交时上传的故障照片">
+                  <span v-else>{{ progressPhotoError || '照片加载中…' }}</span></dd>
+              </template>
+              <template v-if="result.completeTime">
+                <dt>完工时间</dt><dd>{{ formatTime(result.completeTime) }}</dd>
+                <dt v-if="result.remark">维修记录</dt><dd v-if="result.remark" class="progress-description">{{ result.remark }}</dd>
+              </template>
+            </dl>
+          </section>
+        </div>
+      </main>
+      <nav class="bottom-nav" aria-label="报修服务" :inert="showReceipt ? '' : null">
+        <div class="bottom-nav-inner">
+          <button type="button" :aria-current="view === 'report' ? 'page' : null" @click="go('report')">
+            <van-icon name="description" aria-hidden="true"></van-icon>
+            <span>我要报修</span>
+          </button>
+          <button type="button" :aria-current="view === 'progress' ? 'page' : null" @click="go('progress')">
+            <van-icon name="search" aria-hidden="true"></van-icon>
+            <span>查询进度</span>
+          </button>
+        </div>
+      </nav>
+      <van-dialog v-model:show="showReceipt" class="success-dialog" title="报修成功"
+        :width="380" show-cancel-button cancel-button-text="返回首页" confirm-button-text="查看进度"
+        :close-on-popstate="false" aria-modal="true" aria-labelledby="success-title"
+        @cancel="go('home')" @confirm="openReceipt">
+        <template v-slot:title><span id="success-title">报修成功</span></template>
+        <section v-if="receipt" class="success-content" aria-label="报修凭证">
+          <div class="receipt-head"><span class="success-icon"><van-icon name="success" aria-hidden="true"></van-icon></span><span class="status" data-status="待接单">待接单</span></div>
+          <dl class="details">
+            <dt>设备位置</dt><dd>{{ receipt.location }}</dd>
+            <dt>工单号</dt><dd>#{{ receipt.id }}</dd>
+            <dt>查询码</dt><dd class="token">{{ receipt.token }}</dd>
+          </dl>
+          <p class="field-note">请截图或保存工单号和查询码，方便稍后查询。</p>
+        </section>
+      </van-dialog>
+    </van-config-provider>
+  </template>
+</body>
+</html>

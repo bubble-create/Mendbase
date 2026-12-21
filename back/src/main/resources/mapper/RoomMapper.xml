@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.repairsystem.dao.RoomMapper">
+
+    <sql id="summary">
+        SELECT r.*, r.class_id AS room_id, r.class_name AS room_name, b.building_name
+          FROM class r JOIN building b ON b.building_id = r.building_id
+    </sql>
+
+    <select id="list" resultType="com.repairsystem.dao.RoomMapper$RoomInfo">
+        <include refid="summary"/>
+        <where>
+            <if test="buildingId != null"> r.building_id = #{buildingId} </if>
+            <if test="name != null"> AND r.class_name LIKE CONCAT('%', #{name}, '%') </if>
+        </where>
+        ORDER BY r.building_id, r.class_name, r.class_id
+    </select>
+
+    <select id="detail" resultType="com.repairsystem.dao.RoomMapper$RoomInfo">
+        <include refid="summary"/> WHERE r.class_id = #{id}
+    </select>
+
+    <select id="lock" resultType="com.repairsystem.entity.Room">
+        SELECT c.*, class_id AS room_id, class_name AS room_name FROM class c WHERE class_id = #{id} FOR UPDATE
+    </select>
+
+    <select id="highestActiveComputer" resultType="int">
+        SELECT COALESCE(MAX(computer_number), 0) FROM orders WHERE class_id = #{id}
+    </select>
+
+    <update id="disableComputer">
+        UPDATE class SET computer_enable = computer_enable - 1, computer_disable = computer_disable + 1
+        WHERE class_id = #{id} AND computer_enable &gt; 0
+    </update>
+
+    <update id="restoreComputer">
+        UPDATE class SET computer_enable = computer_enable + 1, computer_disable = computer_disable - 1
+        WHERE class_id = #{id} AND computer_disable &gt; 0
+    </update>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="roomId">
+        INSERT INTO class (building_id, class_name, computer_enable, computer_disable, computer_total)
+        VALUES (#{buildingId}, #{roomName}, #{computerEnable}, #{computerDisable}, #{computerTotal})
+    </insert>
+
+    <update id="updateById">
+        UPDATE class
+        SET building_id = #{buildingId},
+            class_name = #{roomName},
+            computer_enable = #{computerEnable},
+            computer_disable = #{computerDisable},
+            computer_total = #{computerTotal}
+        WHERE class_id = #{roomId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM class WHERE class_id = #{id}
+    </delete>
+
+</mapper>

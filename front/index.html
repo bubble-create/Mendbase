@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Mendbase · 维修协作平台</title>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const isDeviceLink = ['buildingId', 'roomId', 'computerNumber', 'classId', 'computerNum'].some(key => params.has(key));
+    location.replace(isDeviceLink
+      ? './report/index.html' + location.search
+      : './admin/index.html' + location.hash);
+  </script>
+</head>
+<body>
+  <noscript>请启用 JavaScript 后刷新页面。</noscript>
+</body>
+</html>

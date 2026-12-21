@@ -1,0 +1,25 @@
+# Local IDE configuration
+.idea/
+.vscode/
+*.iml
+
+# Local configuration and key material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.log
+
+# Local build artifacts
+node_modules/
+target/
+dist/
+
+# Local notes and inactive source tree
+/云服务器部署学习教程codex.md
+/src/
+/back/.screenshots/
+/back/新建文件夹/

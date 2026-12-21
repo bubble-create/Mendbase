@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.repairsystem.dao.AdministratorMapper">
+
+    <sql id="details">
+        SELECT a.*, r.role_name AS role FROM administrator a JOIN role r ON r.role_id = a.role_id
+    </sql>
+
+    <select id="byPhone" resultType="com.repairsystem.entity.Administrator">
+        <include refid="details"/> WHERE a.admin_phone = #{phone}
+    </select>
+
+    <select id="byId" resultType="com.repairsystem.entity.Administrator">
+        <include refid="details"/> WHERE a.admin_id = #{id}
+    </select>
+
+    <select id="list" resultType="com.repairsystem.entity.Administrator">
+        <include refid="details"/>
+        <if test="name != null"> WHERE a.admin_name LIKE CONCAT('%', #{name}, '%')</if>
+        ORDER BY a.admin_id
+    </select>
+
+    <select id="roleId" resultType="int">
+        SELECT role_id FROM role WHERE role_name = #{name}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM administrator
+    </select>
+
+    <select id="countByPhoneAndRoleId" resultType="long">
+        SELECT COUNT(*) FROM administrator WHERE admin_phone = #{phone} AND role_id = #{roleId}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="adminId">
+        INSERT INTO administrator (admin_phone, admin_name, admin_email, role_id, admin_password)
+        VALUES (#{adminPhone}, #{adminName}, #{adminEmail}, #{roleId}, #{adminPassword})
+    </insert>
+
+    <update id="update">
+        UPDATE administrator
+        <set>
+            admin_name = #{adminName},
+            admin_phone = #{adminPhone},
+            admin_email = #{adminEmail},
+            role_id = #{roleId},
+            token_version = token_version + 1
+            <if test="adminPassword != null">, admin_password = #{adminPassword}</if>
+        </set>
+        WHERE admin_id = #{adminId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM administrator WHERE admin_id = #{id}
+    </delete>
+
+</mapper>

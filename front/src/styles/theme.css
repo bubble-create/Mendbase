@@ -1,0 +1,31 @@
+:root {
+  color-scheme: light;
+  --canvas: #fff;
+  --paper: #fff;
+  --surface: #fafaf9;
+  --ink: #1b1b1a;
+  --muted: #656562;
+  --line: #e8e8e6;
+  --control-line: #d5d5d3;
+  --accent: #1b1b1a;
+  --tint: #f4f4f2;
+  --amber: #934a05;
+  --amber-surface: #fff2dc;
+  --blue: #2755ad;
+  --blue-surface: #eaf1ff;
+  --button-radius: 10px;
+  font: 15px/1.55 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  font: bold 29px/1 Georgia, serif;
+  letter-spacing: -1.1px;
+  color: var(--ink);
+}
+
+.brand svg { width: 32px; flex: none; }

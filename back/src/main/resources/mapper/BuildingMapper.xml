@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.repairsystem.dao.BuildingMapper">
+
+    <select id="list" resultType="com.repairsystem.entity.Building">
+        SELECT * FROM building
+        <where>
+            <if test="name != null"> building_name LIKE CONCAT('%', #{name}, '%')</if>
+        </where>
+        ORDER BY building_id
+    </select>
+
+    <select id="selectById" resultType="com.repairsystem.entity.Building">
+        SELECT * FROM building WHERE building_id = #{id}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="buildingId">
+        INSERT INTO building (building_name) VALUES (#{buildingName})
+    </insert>
+
+    <update id="updateById">
+        UPDATE building SET building_name = #{buildingName} WHERE building_id = #{buildingId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM building WHERE building_id = #{id}
+    </delete>
+
+</mapper>
